@@ -130,6 +130,41 @@
           </div>
         }
 
+        @if (!guideId() && garmentTickets().length > 0) {
+          <div class="garment-tickets-panel">
+            <h3 class="photo-block-title">Prendas de ropería pendientes</h3>
+            <p class="hint">Selecciona los tickets que el chofer está recogiendo físicamente para prellenar el detalle.</p>
+            <div class="garment-ticket-list">
+              @for (ticket of garmentTickets(); track ticket.id) {
+                <label class="garment-ticket-item">
+                  <input
+                    type="checkbox"
+                    [checked]="selectedTicketIds().has(ticket.id)"
+                    (change)="toggleTicketSelection(ticket.id)"
+                  />
+                  <span class="ticket-number">{{ ticket.ticketNumber }}</span>
+                  <span class="ticket-meta">{{ ticket.totalQuantity }} prendas · {{ ticket.lineCount }} líneas</span>
+                </label>
+              }
+            </div>
+            <button
+              mat-stroked-button
+              color="primary"
+              (click)="pullSelectedTickets()"
+              [disabled]="selectedTicketIds().size === 0 || pullingTickets()"
+            >
+              @if (pullingTickets()) {
+                <mat-spinner diameter="20" />
+              } @else {
+                <ng-container>
+                  <mat-icon>playlist_add_check</mat-icon>
+                  Agregar prendas seleccionadas
+                </ng-container>
+              }
+            </button>
+          </div>
+        }
+
         @if (draft().details.length > 0) {
           <div class="detail-lines">
             @for (line of draft().details; track $index) {

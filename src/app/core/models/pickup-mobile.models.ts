@@ -142,9 +142,13 @@ export interface CreatePickupGuideRequest {
   physicalGuideNumber: string | null;
   vehicleId: number | null;
   details: PickupGuideDetailLineRequest[];
+  garmentIntakeTicketIds?: number[] | null;
 }
 
-export type UpdatePickupGuideRequest = Omit<CreatePickupGuideRequest, 'physicalGuideNumber'>;
+export type UpdatePickupGuideRequest = Omit<
+  CreatePickupGuideRequest,
+  'physicalGuideNumber' | 'garmentIntakeTicketIds'
+>;
 
 export interface PickupGuideDraft {
   customer: CustomerLookup | null;
@@ -154,4 +158,14 @@ export interface PickupGuideDraft {
   details: (PickupGuideDetailLineRequest & { serviceItemName: string; unitPrice: number })[];
   observation: string;
   physicalGuideNumber: string;
+  garmentTicketIds: number[];
+}
+
+export interface GarmentTicketPendingItem {
+  id: number;
+  ticketNumber: string;
+  status: number;
+  created: string;
+  totalQuantity: number;
+  lineCount: number;
 }

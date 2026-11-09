@@ -20,11 +20,13 @@ import { CustomersService } from '../../core/services/customers.service';
 import { VehiclesService } from '../../core/services/vehicles.service';
 import { ServiceItemsService } from '../../core/services/service-items.service';
 import { PickupGuidesService } from '../../core/services/pickup-guides.service';
+import { GarmentTicketsService } from '../../core/services/garment-tickets.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { getErrorMessage } from '../../core/utils/error.util';
 import {
   CreatePickupGuideRequest,
   CustomerLookup,
+  GarmentTicketPendingItem,
   PickupGuideAttachmentResponse,
   PickupGuideDraft,
   PickupGuideStatus,
@@ -68,6 +70,7 @@ export class PickupGuideNew implements OnInit {
   private readonly vehiclesService = inject(VehiclesService);
   private readonly serviceItemsService = inject(ServiceItemsService);
   private readonly pickupGuidesService = inject(PickupGuidesService);
+  private readonly garmentTicketsService = inject(GarmentTicketsService);
   private readonly attachmentsService = inject(AttachmentsService);
   private readonly notification = inject(NotificationService);
   readonly auth = inject(AuthService);
@@ -84,6 +87,10 @@ export class PickupGuideNew implements OnInit {
   readonly serviceItems = signal<ServiceItemLookup[]>([]);
   readonly attachments = signal<PickupGuideAttachmentResponse[]>([]);
 
+  readonly garmentTickets = signal<GarmentTicketPendingItem[]>([]);
+  readonly selectedTicketIds = signal<Set<number>>(new Set());
+  readonly pullingTickets = signal(false);
+
   readonly draft = signal<PickupGuideDraft>({
     customer: null,
     vehicle: null,
@@ -91,7 +98,8 @@ export class PickupGuideNew implements OnInit {
     pickupDate: new Date(),
     details: [],
     observation: '',
-    physicalGuideNumber: ''
+    physicalGuideNumber: '',
+    garmentTicketIds: []
   });
 
   customerSearchTerm = '';
@@ -164,7 +172,8 @@ export class PickupGuideNew implements OnInit {
             unitPrice: d.unitPrice
           })),
           observation: guide.observation ?? '',
-          physicalGuideNumber: guide.physicalGuideNumber ?? ''
+          physicalGuideNumber: guide.physicalGuideNumber ?? '',
+          garmentTicketIds: []
         });
         this.loadServiceItems(guide.customerId);
         this.loadingInitial.set(false);
@@ -183,8 +192,86 @@ export class PickupGuideNew implements OnInit {
   }
 
   selectCustomer(customer: CustomerLookup): void {
-    this.draft.update((d) => ({ ...d, customer, details: d.customer?.id === customer.id ? d.details : [] }));
+    const isSameCustomer = this.draft().customer?.id === customer.id;
+    this.draft.update((d) => ({
+      ...d,
+      customer,
+      details: isSameCustomer ? d.details : [],
+      garmentTicketIds: isSameCustomer ? d.garmentTicketIds : []
+    }));
     this.loadServiceItems(customer.id);
+
+    if (!this.guideId()) {
+      this.selectedTicketIds.set(new Set());
+      this.loadGarmentTickets(customer.id);
+    }
+  }
+
+  private loadGarmentTickets(customerId: number): void {
+    this.garmentTicketsService.getPending(customerId).subscribe({
+      next: (tickets) => {
+        // Los tickets ya jalados siguen "Pending" en el backend hasta que la guia se
+        // guarde de verdad, asi que si el usuario vuelve a seleccionar el mismo cliente
+        // (re-disparando esta carga) hay que excluirlos o se podrian jalar dos veces.
+        const alreadyPulled = new Set(this.draft().garmentTicketIds);
+        this.garmentTickets.set(tickets.filter((ticket) => !alreadyPulled.has(ticket.id)));
+      },
+      error: () => this.garmentTickets.set([])
+    });
+  }
+
+  toggleTicketSelection(ticketId: number): void {
+    this.selectedTicketIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(ticketId)) {
+        next.delete(ticketId);
+      } else {
+        next.add(ticketId);
+      }
+      return next;
+    });
+  }
+
+  pullSelectedTickets(): void {
+    const ticketIds = Array.from(this.selectedTicketIds());
+    if (ticketIds.length === 0) {
+      return;
+    }
+
+    this.pullingTickets.set(true);
+    this.garmentTicketsService.aggregate(ticketIds).subscribe({
+      next: (aggregatedLines) => {
+        this.draft.update((d) => {
+          const details = [...d.details];
+          for (const line of aggregatedLines) {
+            const serviceItem = this.serviceItems().find((s) => s.id === line.serviceItemId);
+            const existing = details.find((detail) => detail.serviceItemId === line.serviceItemId);
+            if (existing) {
+              existing.quantity += line.quantity;
+            } else {
+              details.push({
+                serviceItemId: line.serviceItemId,
+                quantity: line.quantity,
+                weight: null,
+                observation: null,
+                serviceItemName: serviceItem?.name ?? `Servicio ${line.serviceItemId}`,
+                unitPrice: serviceItem?.unitPrice ?? 0
+              });
+            }
+          }
+          return { ...d, details, garmentTicketIds: [...d.garmentTicketIds, ...ticketIds] };
+        });
+
+        this.garmentTickets.update((tickets) => tickets.filter((t) => !ticketIds.includes(t.id)));
+        this.selectedTicketIds.set(new Set());
+        this.pullingTickets.set(false);
+        this.notification.success('Prendas de ropería agregadas a la guía.');
+      },
+      error: (error) => {
+        this.pullingTickets.set(false);
+        this.notification.error(getErrorMessage(error, 'No se pudieron agregar las prendas seleccionadas.'));
+      }
+    });
   }
 
   private loadServiceItems(customerId: number): void {
@@ -261,7 +348,8 @@ export class PickupGuideNew implements OnInit {
     const d = this.draft();
     return {
       ...this.buildUpdateRequest(),
-      physicalGuideNumber: d.physicalGuideNumber || null
+      physicalGuideNumber: d.physicalGuideNumber || null,
+      garmentIntakeTicketIds: d.garmentTicketIds.length ? d.garmentTicketIds : null
     };
   }
 
