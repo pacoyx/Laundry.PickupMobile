@@ -3,17 +3,19 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  input,
   output,
   signal,
   viewChild
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 
 @Component({
   selector: 'app-signature-pad',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule],
+  imports: [MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pad-wrapper">
@@ -31,13 +33,17 @@ import { MatIconModule } from '@angular/material/icon';
       }
     </div>
     <div class="actions">
-      <button mat-stroked-button type="button" (click)="clear()">
+      <button mat-stroked-button type="button" [disabled]="saving()" (click)="clear()">
         <mat-icon>backspace</mat-icon>
         Limpiar
       </button>
-      <button mat-flat-button color="primary" type="button" [disabled]="isEmpty()" (click)="save()">
-        <mat-icon>check</mat-icon>
-        Guardar firma
+      <button mat-flat-button color="primary" type="button" [disabled]="isEmpty() || saving()" (click)="save()">
+        @if (saving()) {
+          <mat-spinner diameter="20" class="btn-spinner" />
+        } @else {
+          <mat-icon>{{ saved() ? 'done_all' : 'check' }}</mat-icon>
+        }
+        {{ saving() ? 'Guardando...' : saved() ? 'Firma guardada' : 'Guardar firma' }}
       </button>
     </div>
   `,
@@ -76,6 +82,11 @@ import { MatIconModule } from '@angular/material/icon';
       flex: 1;
       min-height: 48px;
     }
+    .btn-spinner {
+      display: inline-block;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
   `
 })
 export class SignaturePad implements AfterViewInit {
@@ -85,7 +96,13 @@ export class SignaturePad implements AfterViewInit {
   private hasStrokes = false;
 
   readonly isEmpty = signal(true);
+  /** El padre indica que la firma se está subiendo (muestra loading y bloquea el botón). */
+  readonly saving = input(false);
+  /** El padre indica que la firma actual ya quedó guardada. */
+  readonly saved = input(false);
   readonly signatureSaved = output<File>();
+  /** Se emite cuando el usuario vuelve a dibujar o limpia, para invalidar el estado "guardada". */
+  readonly signatureChanged = output<void>();
 
   ngAfterViewInit(): void {
     const canvas = this.canvasRef().nativeElement;
@@ -107,7 +124,11 @@ export class SignaturePad implements AfterViewInit {
   }
 
   startStroke(event: PointerEvent): void {
+    if (this.saving()) {
+      return;
+    }
     this.drawing = true;
+    this.signatureChanged.emit();
     const { x, y } = this.toCanvasPoint(event);
     this.context.beginPath();
     this.context.moveTo(x, y);
@@ -133,10 +154,11 @@ export class SignaturePad implements AfterViewInit {
     this.context.clearRect(0, 0, canvas.width, canvas.height);
     this.hasStrokes = false;
     this.isEmpty.set(true);
+    this.signatureChanged.emit();
   }
 
   save(): void {
-    if (!this.hasStrokes) {
+    if (!this.hasStrokes || this.saving()) {
       return;
     }
     const canvas = this.canvasRef().nativeElement;

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subject, catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
@@ -43,7 +43,6 @@ import { AttachmentsService } from '../../core/services/attachments.service';
   selector: 'app-pickup-guide-new',
   standalone: true,
   imports: [
-    DecimalPipe,
     FormsModule,
     MatAutocompleteModule,
     MatButtonModule,
@@ -83,6 +82,8 @@ export class PickupGuideNew implements OnInit {
   readonly loadingInitial = signal(false);
   readonly saving = signal(false);
   readonly readOnlyBlocked = signal(false);
+  readonly savingSignature = signal(false);
+  readonly signatureUploaded = signal(false);
 
   readonly vehicles = signal<VehicleLookup[]>([]);
   readonly customerOptions = signal<CustomerLookup[]>([]);
@@ -118,10 +119,6 @@ export class PickupGuideNew implements OnInit {
 
   get branchSalesOptions() {
     return this.auth.profile()?.branchSales ?? [];
-  }
-
-  get estimatedTotal(): number {
-    return this.draft().details.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
   }
 
   ngOnInit(): void {
@@ -295,7 +292,10 @@ export class PickupGuideNew implements OnInit {
 
   private loadServiceItems(customerId: number): void {
     this.serviceItemsService.getByCustomer(customerId).subscribe({
-      next: (items) => this.serviceItems.set(items ?? []),
+      next: (items) =>
+        this.serviceItems.set(
+          [...(items ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base', numeric: true }))
+        ),
       error: (error) => {
         this.serviceItems.set([]);
         this.notification.error(getErrorMessage(error, 'No se pudieron cargar los servicios del cliente.'));
@@ -429,11 +429,26 @@ export class PickupGuideNew implements OnInit {
   onSignatureSaved(file: File): void {
     const id = this.guideId();
     if (!id) {
+      this.notification.error('Primero guarde la guía para poder registrar la firma.');
       return;
     }
+    if (this.savingSignature()) {
+      return;
+    }
+    this.savingSignature.set(true);
     this.attachmentsService.upload(id, file, PickupGuideAttachmentType.Signature).subscribe({
-      next: () => this.notification.success('Firma guardada correctamente.'),
-      error: (error) => this.notification.error(getErrorMessage(error, 'No se pudo guardar la firma.'))
+      next: (httpEvent) => {
+        // upload() reporta progreso; solo la respuesta final indica que terminó.
+        if (httpEvent.type === HttpEventType.Response) {
+          this.savingSignature.set(false);
+          this.signatureUploaded.set(true);
+          this.notification.success('Firma guardada correctamente.');
+        }
+      },
+      error: (error) => {
+        this.savingSignature.set(false);
+        this.notification.error(getErrorMessage(error, 'No se pudo guardar la firma.'));
+      }
     });
   }
 

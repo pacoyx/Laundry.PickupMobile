@@ -203,7 +203,6 @@
               </div>
             }
           </div>
-          <p class="estimated-total">Total estimado: S/ {{ estimatedTotal | number: '1.2-2' }}</p>
         }
 
         <div class="step-actions">
@@ -253,7 +252,12 @@
 
       <!-- Paso 7: Firma -->
       <mat-step label="Firma">
-        <app-signature-pad (signatureSaved)="onSignatureSaved($event)" />
+        <app-signature-pad
+          [saving]="savingSignature()"
+          [saved]="signatureUploaded()"
+          (signatureSaved)="onSignatureSaved($event)"
+          (signatureChanged)="signatureUploaded.set(false)"
+        />
         <div class="step-actions">
           <button mat-button matStepperPrevious>Atrás</button>
           <button mat-flat-button color="primary" (click)="finish()">
