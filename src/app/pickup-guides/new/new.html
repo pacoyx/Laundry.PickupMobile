@@ -28,7 +28,17 @@
               <mat-option [value]="customer">{{ customer.businessName }}</mat-option>
             }
           </mat-autocomplete>
+          @if (!draft().customer && customerSearchTerm) {
+            <mat-hint>Toque el cliente en la lista para seleccionarlo.</mat-hint>
+          }
         </mat-form-field>
+
+        @if (branchSalesOptions.length === 0) {
+          <p class="warning">
+            Su usuario no tiene una sucursal de ventas asignada. Pida al administrador que se la asigne y vuelva a
+            iniciar sesión.
+          </p>
+        }
 
         @if (branchSalesOptions.length > 1) {
           <mat-form-field appearance="outline" class="full-width">

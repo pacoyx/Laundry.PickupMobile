@@ -197,6 +197,11 @@ export class PickupGuideNew implements OnInit {
 
   onCustomerSearch(term: string): void {
     this.customerSearchTerm = term;
+    // Si el usuario edita el texto después de elegir, el cliente elegido ya no corresponde a
+    // lo que se ve; se limpia para que tenga que volver a tocarlo en la lista.
+    if (this.draft().customer && term !== this.draft().customer!.businessName) {
+      this.draft.update((d) => ({ ...d, customer: null }));
+    }
     this.customerSearch$.next(term);
   }
 
