@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, debounceTime, distinctUntilChanged, switchMap } from 'rxjs';
+import { Subject, catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -129,9 +129,18 @@ export class PickupGuideNew implements OnInit {
       .pipe(
         debounceTime(300),
         distinctUntilChanged(),
-        switchMap((term) => this.customersService.search(term))
+        // Un error en una búsqueda no debe cortar el flujo: sin catchError el Subject
+        // queda muerto y el autocompletado deja de responder hasta recargar la pantalla.
+        switchMap((term) =>
+          this.customersService.search(term).pipe(
+            catchError((error) => {
+              this.notification.error(getErrorMessage(error, 'No se pudo buscar clientes.'));
+              return of([] as CustomerLookup[]);
+            })
+          )
+        )
       )
-      .subscribe((options) => this.customerOptions.set(options));
+      .subscribe((options) => this.customerOptions.set(options ?? []));
 
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
@@ -190,6 +199,9 @@ export class PickupGuideNew implements OnInit {
     this.customerSearchTerm = term;
     this.customerSearch$.next(term);
   }
+
+  displayCustomer = (customer: CustomerLookup | string | null): string =>
+    typeof customer === 'string' ? customer : customer?.businessName ?? '';
 
   selectCustomer(customer: CustomerLookup): void {
     const isSameCustomer = this.draft().customer?.id === customer.id;
@@ -275,7 +287,13 @@ export class PickupGuideNew implements OnInit {
   }
 
   private loadServiceItems(customerId: number): void {
-    this.serviceItemsService.getByCustomer(customerId).subscribe((items) => this.serviceItems.set(items));
+    this.serviceItemsService.getByCustomer(customerId).subscribe({
+      next: (items) => this.serviceItems.set(items ?? []),
+      error: (error) => {
+        this.serviceItems.set([]);
+        this.notification.error(getErrorMessage(error, 'No se pudieron cargar los servicios del cliente.'));
+      }
+    });
   }
 
   selectVehicle(vehicle: VehicleLookup | null): void {

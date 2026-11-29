@@ -21,9 +21,9 @@
             [matAutocomplete]="customerAuto"
             [value]="draft().customer?.businessName ?? ''"
             (input)="onCustomerSearch($any($event.target).value)"
-            placeholder="Nombre o razón social"
+            placeholder="Razón social, nombre o RUC"
           />
-          <mat-autocomplete #customerAuto="matAutocomplete" (optionSelected)="selectCustomer($event.option.value)">
+          <mat-autocomplete #customerAuto="matAutocomplete" [displayWith]="displayCustomer" (optionSelected)="selectCustomer($event.option.value)">
             @for (customer of customerOptions(); track customer.id) {
               <mat-option [value]="customer">{{ customer.businessName }}</mat-option>
             }
