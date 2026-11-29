@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -21,7 +21,6 @@ import { PhotoCapture } from '../../shared/components/photo-capture/photo-captur
   standalone: true,
   imports: [
     DatePipe,
-    DecimalPipe,
     MatButtonModule,
     MatCardModule,
     MatIconModule,
@@ -44,7 +43,8 @@ export class PickupGuideDetailPage implements OnInit {
 
   readonly PickupGuideStatus = PickupGuideStatus;
   readonly physicalGuidePhotoType = PickupGuideAttachmentType.PhysicalGuidePhoto;
-  readonly detailColumns = ['service', 'quantity', 'weight', 'total'];
+  // Montos ocultos en la app de recojo (el chofer no debe ver precios).
+  readonly detailColumns = ['service', 'quantity', 'weight'];
 
   readonly guide = signal<PickupGuideDetail | null>(null);
   readonly loading = signal(true);

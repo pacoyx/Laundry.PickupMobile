@@ -6,6 +6,7 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { WebOrderPhotosService } from '../../../core/services/web-order-photos.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { getErrorMessage } from '../../../core/utils/error.util';
+import { comprimirImagen } from '../../../core/utils/image-compression.util';
 
 interface UploadedPhoto {
   id: number;
@@ -94,14 +95,17 @@ export class WebOrderPhotoUpload {
   readonly uploading = signal(false);
   readonly uploaded = output<void>();
 
-  onFileSelected(event: Event): void {
+  async onFileSelected(event: Event): Promise<void> {
     const inputEl = event.target as HTMLInputElement;
-    const file = inputEl.files?.[0];
+    const originalFile = inputEl.files?.[0];
     inputEl.value = '';
-    if (!file) {
+    if (!originalFile) {
       return;
     }
     this.uploading.set(true);
+    // Reduce la foto de cámara (3-8 MB) a ~1600 px JPEG antes de subirla; ante cualquier
+    // problema devuelve el original, así que nunca bloquea la subida.
+    const file = await comprimirImagen(originalFile);
     this.photosService.upload(this.webOrderId(), file).subscribe({
       next: (httpEvent) => {
         if (httpEvent.type === HttpEventType.Response && httpEvent.body) {

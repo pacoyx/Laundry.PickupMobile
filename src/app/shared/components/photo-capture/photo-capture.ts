@@ -7,6 +7,7 @@ import { AttachmentsService } from '../../../core/services/attachments.service';
 import { NotificationService } from '../../../core/services/notification.service';
 import { getErrorMessage } from '../../../core/utils/error.util';
 import { PickupGuideAttachmentResponse, PickupGuideAttachmentType } from '../../../core/models/pickup-mobile.models';
+import { comprimirImagen } from '../../../core/utils/image-compression.util';
 
 interface PhotoItem {
   attachment: PickupGuideAttachmentResponse;
@@ -132,14 +133,17 @@ export class PhotoCapture {
     });
   }
 
-  onFileSelected(event: Event): void {
+  async onFileSelected(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const originalFile = input.files?.[0];
     input.value = '';
-    if (!file) {
+    if (!originalFile) {
       return;
     }
     this.uploading.set(true);
+    // Reduce la foto de cámara (3-8 MB) a ~1600 px JPEG antes de subirla; ante cualquier
+    // problema devuelve el original, así que nunca bloquea la subida.
+    const file = await comprimirImagen(originalFile);
     this.attachmentsService.upload(this.guideId(), file, this.attachmentType()).subscribe({
       next: (httpEvent) => {
         if (httpEvent.type === HttpEventType.Response && httpEvent.body) {

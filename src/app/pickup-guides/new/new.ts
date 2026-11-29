@@ -10,7 +10,7 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatNativeDateModule } from '@angular/material/core';
+import { MAT_DATE_LOCALE, MatNativeDateModule } from '@angular/material/core';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatStepperModule, MatStepper } from '@angular/material/stepper';
@@ -59,6 +59,8 @@ import { AttachmentsService } from '../../core/services/attachments.service';
     SignaturePad,
     PhotoCapture
   ],
+  // Calendario en español y fecha mostrada como dd/mm/aaaa.
+  providers: [{ provide: MAT_DATE_LOCALE, useValue: 'es-PE' }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './new.html',
   styleUrl: './new.scss'
@@ -344,6 +346,20 @@ export class PickupGuideNew implements OnInit {
 
   updateObservation(value: string): void {
     this.draft.update((d) => ({ ...d, observation: value }));
+  }
+
+  readonly today = new Date();
+
+  // El calendario devuelve la fecha a medianoche; se conserva la hora actual para que la
+  // guía no quede registrada a las 00:00 (y no se corra de día al convertir a UTC).
+  updatePickupDate(value: Date | null): void {
+    if (!value) {
+      return;
+    }
+    const now = new Date();
+    const pickupDate = new Date(value);
+    pickupDate.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), 0);
+    this.draft.update((d) => ({ ...d, pickupDate }));
   }
 
   updatePhysicalGuideNumber(value: string): void {

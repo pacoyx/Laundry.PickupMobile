@@ -51,6 +51,20 @@
           </mat-form-field>
         }
 
+        <mat-form-field appearance="outline" class="full-width date-field" (click)="pickupPicker.open()">
+          <mat-label>Fecha de recojo</mat-label>
+          <input
+            matInput
+            readonly
+            [matDatepicker]="pickupPicker"
+            [max]="today"
+            [value]="draft().pickupDate"
+            (dateChange)="updatePickupDate($event.value)"
+          />
+          <mat-datepicker-toggle matIconSuffix [for]="pickupPicker" />
+          <mat-datepicker #pickupPicker touchUi />
+        </mat-form-field>
+
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Número de guía física (opcional)</mat-label>
           <input

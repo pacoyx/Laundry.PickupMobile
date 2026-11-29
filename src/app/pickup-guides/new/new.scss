@@ -31,6 +31,13 @@
   font-size: 14px;
 }
 
+// Todo el campo abre el calendario al tocarlo (el input es de solo lectura para que no
+// salga el teclado del celular).
+.date-field input {
+  cursor: pointer;
+  caret-color: transparent;
+}
+
 .warning {
   color: #b3261e;
   background: #fdecea;
