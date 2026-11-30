@@ -1,8 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpEventType } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -86,7 +85,19 @@ export class PickupGuideNew implements OnInit {
   readonly signatureUploaded = signal(false);
 
   readonly vehicles = signal<VehicleLookup[]>([]);
-  readonly customerOptions = signal<CustomerLookup[]>([]);
+  /** Clientes empresa activos; se cargan una vez y se filtran localmente al escribir. */
+  readonly customers = signal<CustomerLookup[]>([]);
+  readonly customerSearchTerm = signal('');
+  readonly customerOptions = computed(() => {
+    const all = this.customers();
+    const term = normalizeText(this.customerSearchTerm());
+    // Con un cliente ya elegido (el texto es su nombre) se muestra la lista completa para poder cambiarlo.
+    const selected = this.draft().customer;
+    if (!term || (selected && this.customerSearchTerm() === selected.businessName)) {
+      return all;
+    }
+    return all.filter((c) => normalizeText(c.businessName).includes(term));
+  });
   readonly serviceItems = signal<ServiceItemLookup[]>([]);
   readonly attachments = signal<PickupGuideAttachmentResponse[]>([]);
 
@@ -105,8 +116,6 @@ export class PickupGuideNew implements OnInit {
     garmentTicketIds: []
   });
 
-  customerSearchTerm = '';
-  private readonly customerSearch$ = new Subject<string>();
 
   newLineServiceItemId: number | null = null;
   newLineQuantity = 1;
@@ -124,22 +133,7 @@ export class PickupGuideNew implements OnInit {
   ngOnInit(): void {
     this.vehiclesService.getAll().subscribe((vehicles) => this.vehicles.set(vehicles));
 
-    this.customerSearch$
-      .pipe(
-        debounceTime(300),
-        distinctUntilChanged(),
-        // Un error en una búsqueda no debe cortar el flujo: sin catchError el Subject
-        // queda muerto y el autocompletado deja de responder hasta recargar la pantalla.
-        switchMap((term) =>
-          this.customersService.search(term).pipe(
-            catchError((error) => {
-              this.notification.error(getErrorMessage(error, 'No se pudo buscar clientes.'));
-              return of([] as CustomerLookup[]);
-            })
-          )
-        )
-      )
-      .subscribe((options) => this.customerOptions.set(options ?? []));
+    this.loadCustomers();
 
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
@@ -194,14 +188,34 @@ export class PickupGuideNew implements OnInit {
     });
   }
 
+  private loadCustomers(): void {
+    this.customersService.getAll().subscribe({
+      next: (customers) =>
+        this.customers.set(
+          [...(customers ?? [])].sort((a, b) =>
+            a.businessName.localeCompare(b.businessName, 'es', { sensitivity: 'base', numeric: true })
+          )
+        ),
+      error: (error) => this.notification.error(getErrorMessage(error, 'No se pudo cargar la lista de clientes.'))
+    });
+  }
+
+  /**
+   * Selecciona todo el contenido al enfocar, para escribir encima sin borrar el número.
+   * Se difiere porque en móvil el toque mueve el cursor después del focus y anularía la selección.
+   */
+  selectAllOnFocus(event: FocusEvent): void {
+    const input = event.target as HTMLInputElement;
+    setTimeout(() => input.select());
+  }
+
   onCustomerSearch(term: string): void {
-    this.customerSearchTerm = term;
+    this.customerSearchTerm.set(term);
     // Si el usuario edita el texto después de elegir, el cliente elegido ya no corresponde a
     // lo que se ve; se limpia para que tenga que volver a tocarlo en la lista.
     if (this.draft().customer && term !== this.draft().customer!.businessName) {
       this.draft.update((d) => ({ ...d, customer: null }));
     }
-    this.customerSearch$.next(term);
   }
 
   displayCustomer = (customer: CustomerLookup | string | null): string =>
@@ -455,4 +469,9 @@ export class PickupGuideNew implements OnInit {
   cancel(): void {
     this.router.navigate(['/pickup-guides']);
   }
+}
+
+/** Minúsculas y sin tildes, para que "limpieza" encuentre "LIMPIEZA" y "Peru" encuentre "Perú". */
+function normalizeText(value: string | null | undefined): string {
+  return (value ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 }

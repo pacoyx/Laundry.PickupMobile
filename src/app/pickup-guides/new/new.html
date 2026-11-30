@@ -15,20 +15,23 @@
       <!-- Paso 1: Cliente -->
       <mat-step [completed]="!!draft().customer" label="Cliente">
         <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Buscar cliente</mat-label>
+          <mat-label>Cliente</mat-label>
           <input
             matInput
             [matAutocomplete]="customerAuto"
             [value]="draft().customer?.businessName ?? ''"
             (input)="onCustomerSearch($any($event.target).value)"
-            placeholder="Razón social, nombre o RUC"
+            placeholder="Toque para ver la lista o escriba el nombre"
           />
+          <mat-icon matSuffix>arrow_drop_down</mat-icon>
           <mat-autocomplete #customerAuto="matAutocomplete" [displayWith]="displayCustomer" (optionSelected)="selectCustomer($event.option.value)">
             @for (customer of customerOptions(); track customer.id) {
               <mat-option [value]="customer">{{ customer.businessName }}</mat-option>
+            } @empty {
+              <mat-option disabled>Sin coincidencias</mat-option>
             }
           </mat-autocomplete>
-          @if (!draft().customer && customerSearchTerm) {
+          @if (!draft().customer && customerSearchTerm()) {
             <mat-hint>Toque el cliente en la lista para seleccionarlo.</mat-hint>
           }
         </mat-form-field>
@@ -136,11 +139,11 @@
             <div class="line-fields">
               <mat-form-field appearance="outline">
                 <mat-label>Cantidad</mat-label>
-                <input matInput type="number" min="1" [(ngModel)]="newLineQuantity" />
+                <input matInput type="number" min="1" inputmode="numeric" [(ngModel)]="newLineQuantity" (focus)="selectAllOnFocus($event)" />
               </mat-form-field>
               <mat-form-field appearance="outline">
                 <mat-label>Peso (kg)</mat-label>
-                <input matInput type="number" min="0" [(ngModel)]="newLineWeight" />
+                <input matInput type="number" min="0" inputmode="decimal" [(ngModel)]="newLineWeight" (focus)="selectAllOnFocus($event)" />
               </mat-form-field>
             </div>
             <mat-form-field appearance="outline" class="full-width">
