@@ -26,6 +26,19 @@ export interface CustomerLookup {
   businessName: string;
 }
 
+/** Área activa de una sede del cliente. */
+export interface CustomerAreaLookup {
+  id: number;
+  name: string;
+}
+
+/** Sede activa del cliente con sus áreas activas (ya vienen ordenadas). */
+export interface CustomerSiteLookup {
+  id: number;
+  name: string;
+  areas: CustomerAreaLookup[];
+}
+
 export interface VehicleLookup {
   id: number;
   plate: string;
@@ -116,6 +129,10 @@ export interface PickupGuideDetail {
   physicalGuideNumber: string | null;
   customerId: number;
   customerName: string;
+  customerSiteId: number | null;
+  customerSiteName: string | null;
+  customerAreaId: number | null;
+  customerAreaName: string | null;
   branchSalesId: number;
   pickupDate: string;
   status: PickupGuideStatus;
@@ -136,6 +153,8 @@ export interface PickupGuideDetail {
 
 export interface CreatePickupGuideRequest {
   customerId: number;
+  customerSiteId: number | null;
+  customerAreaId: number | null;
   branchSalesId: number;
   pickupDate: string;
   observation: string | null;
@@ -152,6 +171,8 @@ export type UpdatePickupGuideRequest = Omit<
 
 export interface PickupGuideDraft {
   customer: CustomerLookup | null;
+  customerSiteId: number | null;
+  customerAreaId: number | null;
   vehicle: VehicleLookup | null;
   branchSalesId: number | null;
   pickupDate: Date;

@@ -13,7 +13,7 @@
   } @else {
     <mat-stepper orientation="vertical" #stepper class="stepper">
       <!-- Paso 1: Cliente -->
-      <mat-step [completed]="!!draft().customer" label="Cliente">
+      <mat-step [completed]="customerStepValid()" label="Cliente">
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Cliente</mat-label>
           <input
@@ -35,6 +35,32 @@
             <mat-hint>Toque el cliente en la lista para seleccionarlo.</mat-hint>
           }
         </mat-form-field>
+
+        @if (draft().customer) {
+          @if (loadingSites()) {
+            <p class="hint">Cargando sedes del cliente...</p>
+          } @else if (customerSites().length > 0) {
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>Sede</mat-label>
+              <mat-select required [value]="draft().customerSiteId" (selectionChange)="selectSite($event.value)">
+                @for (site of customerSites(); track site.id) {
+                  <mat-option [value]="site.id">{{ site.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+
+            @if (siteAreas().length > 0) {
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>Área</mat-label>
+                <mat-select required [value]="draft().customerAreaId" (selectionChange)="selectArea($event.value)">
+                  @for (area of siteAreas(); track area.id) {
+                    <mat-option [value]="area.id">{{ area.name }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+          }
+        }
 
         @if (branchSalesOptions.length === 0) {
           <p class="warning">
@@ -84,7 +110,7 @@
         </mat-form-field>
 
         <div class="step-actions">
-          <button mat-flat-button color="primary" matStepperNext [disabled]="!draft().customer || !draft().branchSalesId">
+          <button mat-flat-button color="primary" matStepperNext [disabled]="!customerStepValid()">
             Siguiente
           </button>
         </div>

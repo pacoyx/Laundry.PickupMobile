@@ -25,6 +25,7 @@ import { getErrorMessage } from '../../core/utils/error.util';
 import {
   CreatePickupGuideRequest,
   CustomerLookup,
+  CustomerSiteLookup,
   GarmentTicketPendingItem,
   PickupGuideAttachmentResponse,
   PickupGuideDraft,
@@ -98,6 +99,28 @@ export class PickupGuideNew implements OnInit {
     }
     return all.filter((c) => normalizeText(c.businessName).includes(term));
   });
+  /** Sedes activas del cliente elegido (con sus áreas). */
+  readonly customerSites = signal<CustomerSiteLookup[]>([]);
+  readonly loadingSites = signal(false);
+  /** Cliente al que corresponden las sedes cargadas (o en carga). */
+  private sitesCustomerId: number | null = null;
+  /** Evita que una respuesta tardía de otro cliente pise las sedes del cliente actual. */
+  private sitesRequestSeq = 0;
+  readonly siteAreas = computed(() => {
+    const siteId = this.draft().customerSiteId;
+    return this.customerSites().find((s) => s.id === siteId)?.areas ?? [];
+  });
+  /** Paso 1 completo: cliente, sucursal y, si el cliente las tiene, sede y área. */
+  readonly customerStepValid = computed(() => {
+    const d = this.draft();
+    if (!d.customer || !d.branchSalesId || this.loadingSites()) {
+      return false;
+    }
+    if (this.customerSites().length > 0 && d.customerSiteId == null) {
+      return false;
+    }
+    return this.siteAreas().length === 0 || d.customerAreaId != null;
+  });
   readonly serviceItems = signal<ServiceItemLookup[]>([]);
   readonly attachments = signal<PickupGuideAttachmentResponse[]>([]);
 
@@ -107,6 +130,8 @@ export class PickupGuideNew implements OnInit {
 
   readonly draft = signal<PickupGuideDraft>({
     customer: null,
+    customerSiteId: null,
+    customerAreaId: null,
     vehicle: null,
     branchSalesId: null,
     pickupDate: new Date(),
@@ -160,6 +185,8 @@ export class PickupGuideNew implements OnInit {
         this.attachments.set(guide.attachments);
         this.draft.set({
           customer: { id: guide.customerId, businessName: guide.customerName },
+          customerSiteId: guide.customerSiteId ?? null,
+          customerAreaId: guide.customerAreaId ?? null,
           vehicle: guide.vehicleId
             ? { id: guide.vehicleId, plate: guide.vehiclePlate ?? '', description: guide.vehicleDescription ?? '' }
             : null,
@@ -178,6 +205,7 @@ export class PickupGuideNew implements OnInit {
           garmentTicketIds: []
         });
         this.loadServiceItems(guide.customerId);
+        this.loadSites(guide.customerId, guide.customerSiteId ?? null, guide.customerAreaId ?? null);
         this.loadingInitial.set(false);
       },
       error: () => {
@@ -231,10 +259,64 @@ export class PickupGuideNew implements OnInit {
     }));
     this.loadServiceItems(customer.id);
 
+    // Las sedes solo se recargan (y la sede/área se limpian) si de verdad cambió el cliente.
+    if (this.sitesCustomerId !== customer.id) {
+      this.draft.update((d) => ({ ...d, customerSiteId: null, customerAreaId: null }));
+      this.loadSites(customer.id, null, null);
+    }
+
     if (!this.guideId()) {
       this.selectedTicketIds.set(new Set());
       this.loadGarmentTickets(customer.id);
     }
+  }
+
+  /**
+   * Carga las sedes del cliente y aplica la selección: se respeta la sede/área indicada si sigue
+   * activa; si no, con una sola opción se autoselecciona y con varias el chofer debe elegir.
+   */
+  private loadSites(customerId: number, siteId: number | null, areaId: number | null): void {
+    const seq = ++this.sitesRequestSeq;
+    this.sitesCustomerId = customerId;
+    this.customerSites.set([]);
+    this.loadingSites.set(true);
+    this.customersService.getSites(customerId).subscribe({
+      next: (sites) => {
+        if (seq !== this.sitesRequestSeq) {
+          return;
+        }
+        const list = sites ?? [];
+        this.customerSites.set(list);
+        this.loadingSites.set(false);
+        const site = list.find((s) => s.id === siteId) ?? (list.length === 1 ? list[0] : null);
+        this.applySite(site, areaId);
+      },
+      error: (error) => {
+        if (seq !== this.sitesRequestSeq) {
+          return;
+        }
+        this.customerSites.set([]);
+        this.loadingSites.set(false);
+        this.draft.update((d) => ({ ...d, customerSiteId: null, customerAreaId: null }));
+        this.notification.error(getErrorMessage(error, 'No se pudieron cargar las sedes del cliente.'));
+      }
+    });
+  }
+
+  selectSite(siteId: number): void {
+    const site = this.customerSites().find((s) => s.id === siteId) ?? null;
+    this.applySite(site, null);
+  }
+
+  selectArea(areaId: number): void {
+    this.draft.update((d) => ({ ...d, customerAreaId: areaId }));
+  }
+
+  /** Fija la sede y reinicia el área según las áreas de esa sede (1 → automática). */
+  private applySite(site: CustomerSiteLookup | null, areaId: number | null): void {
+    const areas = site?.areas ?? [];
+    const area = areas.find((a) => a.id === areaId) ?? (areas.length === 1 ? areas[0] : null);
+    this.draft.update((d) => ({ ...d, customerSiteId: site?.id ?? null, customerAreaId: area?.id ?? null }));
   }
 
   private loadGarmentTickets(customerId: number): void {
@@ -382,13 +464,15 @@ export class PickupGuideNew implements OnInit {
 
   canSaveDraft(): boolean {
     const d = this.draft();
-    return !!d.customer && !!d.branchSalesId && d.details.length > 0;
+    return this.customerStepValid() && d.details.length > 0;
   }
 
   private buildUpdateRequest(): UpdatePickupGuideRequest {
     const d = this.draft();
     return {
       customerId: d.customer!.id,
+      customerSiteId: d.customerSiteId,
+      customerAreaId: d.customerAreaId,
       branchSalesId: d.branchSalesId!,
       pickupDate: d.pickupDate.toISOString(),
       observation: d.observation || null,
